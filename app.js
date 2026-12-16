@@ -302,6 +302,7 @@
   let memoryLocalUpdatedAt = 0;
   let memorySyncError = "";
   let memoryPollTimer = 0;
+  let publicApiPollAt = 0;
 
   let giftGroup = null;
   let giftEntries = [];
@@ -4031,7 +4032,7 @@
   async function fetchRemoteMemoryData(useApi) {
     if (useApi) {
       try {
-        const res = await githubRequest("/repos/" + SITE_OWNER + "/" + SITE_REPO + "/contents/" + SITE_DATA_PATH + "?ref=" + SITE_BRANCH);
+        const res = await githubRequest("/repos/" + SITE_OWNER + "/" + SITE_REPO + "/contents/" + SITE_DATA_PATH + "?ref=" + SITE_BRANCH + "&cb=" + Date.now());
         if (res.ok) {
           const meta = await res.json();
           if (meta && meta.content) {
@@ -4076,16 +4077,20 @@
 
   function startMemoryPolling() {
     if (memoryPollTimer) clearInterval(memoryPollTimer);
+    if (!publicApiPollAt) publicApiPollAt = Date.now();
     memoryPollTimer = setInterval(() => {
+      const now = Date.now();
+      const publicApiDue = !!ownerToken || now - publicApiPollAt >= 180000;
+      if (!ownerToken && publicApiDue) publicApiPollAt = now;
       const active = document.activeElement;
       const syncOpen = syncModal && syncModal.classList.contains("is-visible");
       const giftOpen = giftModal && giftModal.classList.contains("is-visible");
       if (!giftOpen && !giftPublishing && !syncOpen) {
-        loadRemoteGiftData({ silent: true, useApi: !!ownerToken });
+        loadRemoteGiftData({ silent: true, useApi: publicApiDue });
       }
       if (!state.exploded || memoryPublishing || syncOpen) return;
       if (active && memoryList && memoryList.contains(active)) return;
-      loadRemoteMemoryData({ silent: true, useApi: !!ownerToken });
+      loadRemoteMemoryData({ silent: true, useApi: publicApiDue });
     }, 18000);
   }
 
@@ -4151,7 +4156,7 @@
   async function putGitHubFile(path, contentBase64, message) {
     const filePath = "/repos/" + SITE_OWNER + "/" + SITE_REPO + "/contents/" + path;
     let sha = null;
-    const existing = await githubRequest(filePath + "?ref=" + SITE_BRANCH);
+    const existing = await githubRequest(filePath + "?ref=" + SITE_BRANCH + "&cb=" + Date.now());
     if (existing.ok) {
       const meta = await existing.json();
       sha = meta.sha;
@@ -4537,7 +4542,7 @@
     if (useApi) {
       try {
         const res = await githubRequest(
-          "/repos/" + SITE_OWNER + "/" + SITE_REPO + "/contents/" + GIFT_DATA_PATH + "?ref=" + SITE_BRANCH
+          "/repos/" + SITE_OWNER + "/" + SITE_REPO + "/contents/" + GIFT_DATA_PATH + "?ref=" + SITE_BRANCH + "&cb=" + Date.now()
         );
         if (res.ok) {
           const meta = await res.json();
