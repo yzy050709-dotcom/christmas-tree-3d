@@ -1393,6 +1393,12 @@ textarea:focus {
   transition: opacity 0.64s var(--ease), visibility 0s linear 0s;
 }
 
+.gallery-ui:not(.is-visible) .memory-list,
+.gallery-ui:not(.is-visible) .memory-toolbar,
+.gallery-ui:not(.is-visible) .restore-btn {
+  pointer-events: none;
+}
+
 .gallery-heading {
   position: relative;
   z-index: 2;
@@ -2694,6 +2700,7 @@ textarea:focus {
 .loader.is-done {
   opacity: 0;
   visibility: hidden;
+  pointer-events: none;
 }
 
 .loader-tree {

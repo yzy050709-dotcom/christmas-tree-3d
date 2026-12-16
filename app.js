@@ -353,6 +353,7 @@
   let pinchStartDistance = 0;
   let pinchStartRadius = 0;
   let lastTouchTapTime = 0;
+  let suppressSyntheticMouseUntil = 0;
   let lastTouchTapX = 0;
   let lastTouchTapY = 0;
   let duoEnteredAt = 0;
@@ -983,7 +984,12 @@
           get galleryCards() { return galleryCards; },
           get gifts() { return giftGroup; },
           get giftEntries() { return giftEntries; },
-          openGift
+          openGift,
+          treeAtScreen,
+          frameAtScreen,
+          giftAtScreen,
+          duoAtScreen,
+          galleryAtScreen
         };
       }
     } catch (err) {
@@ -3036,8 +3042,6 @@
     if (giftGroup) giftGroup.visible = false;
     duoMode = true;
     duoEnteredAt = performance.now();
-    state.transitionLock = true;
-    setTimeout(() => { state.transitionLock = false; }, 700);
     $("#app").classList.add("is-duo");
     $("#duoOverlay").classList.add("is-visible");
     $("#duoOverlay").setAttribute("aria-hidden", "false");
@@ -4827,7 +4831,7 @@
   }
 
   function enterExplode() {
-    if (state.exploded || state.transitionLock || duoMode) return;
+    if (state.exploded || duoMode) return;
     if (!galleryEntries.length) {
       showToast("还没有可以铺开的照片");
       return;
@@ -4836,8 +4840,6 @@
     if (state.panel) closePanel();
     closeGiftModal();
     closeViewer();
-    state.transitionLock = true;
-    setTimeout(() => { state.transitionLock = false; }, 850);
     state.exploded = true;
     state.autoRotateWait = 999;
     $("#app").classList.add("is-exploded");
@@ -4863,8 +4865,6 @@
     if (!state.exploded) return;
     closeViewer();
     closeSyncModal();
-    state.transitionLock = true;
-    setTimeout(() => { state.transitionLock = false; }, 850);
     state.exploded = false;
     $("#app").classList.remove("is-exploded");
     galleryUI.classList.remove("is-visible");
@@ -5830,6 +5830,7 @@
     canvas.addEventListener("wheel", onWheel, { passive: false });
     canvas.addEventListener("dblclick", onDoubleClick);
     canvas.addEventListener("click", (e) => {
+      if (e.timeStamp < suppressSyntheticMouseUntil) return;
       if (duoMode || state.exploded || state.pointerMoved) return;
       if (window.matchMedia("(hover: none)").matches && duoAtScreen(e.clientX, e.clientY)) {
         enterDuoMode();
@@ -5888,6 +5889,7 @@
         e.target.value = "";
       });
       memoryList.addEventListener("dblclick", (e) => {
+        if (e.timeStamp < suppressSyntheticMouseUntil) return;
         if (e.target.closest("input, textarea, button")) return;
         exitExplode();
       });
@@ -6313,9 +6315,9 @@
     frameTip.setAttribute("aria-hidden", "true");
   }
 
-  function registerTouchTap(x, y) {
-    const now = performance.now();
-    const double = now - lastTouchTapTime < 560 && Math.hypot(x - lastTouchTapX, y - lastTouchTapY) < 46;
+  function registerTouchTap(x, y, eventTime) {
+    const now = eventTime || performance.now();
+    const double = now - lastTouchTapTime < 600 && Math.hypot(x - lastTouchTapX, y - lastTouchTapY) < 52;
     if (double) {
       lastTouchTapTime = 0;
     } else {
@@ -6332,8 +6334,9 @@
       if (
         e.pointerType === "touch" &&
         performance.now() - duoEnteredAt > 800 &&
-        registerTouchTap(e.clientX, e.clientY)
+        registerTouchTap(e.clientX, e.clientY, e.timeStamp)
       ) {
+        suppressSyntheticMouseUntil = e.timeStamp + 800;
         exitDuoMode();
       }
       return;
@@ -6344,17 +6347,20 @@
     renderer.domElement.setPointerCapture && renderer.domElement.setPointerCapture(e.pointerId);
     hideFrameTip();
 
-    if (e.pointerType === "touch" && activePointers.size === 1 && registerTouchTap(e.clientX, e.clientY)) {
+    if (e.pointerType === "touch" && activePointers.size === 1 && registerTouchTap(e.clientX, e.clientY, e.timeStamp)) {
       const giftIdx = giftAtScreen(e.clientX, e.clientY);
       if (giftIdx >= 0) {
+        suppressSyntheticMouseUntil = e.timeStamp + 800;
         openGift(giftIdx);
         return;
       }
       if (duoAtScreen(e.clientX, e.clientY)) {
+        suppressSyntheticMouseUntil = e.timeStamp + 800;
         enterDuoMode();
         return;
       }
       if (frameAtScreen(e.clientX, e.clientY) < 0 && treeAtScreen(e.clientX, e.clientY)) {
+        suppressSyntheticMouseUntil = e.timeStamp + 800;
         enterExplode();
         return;
       }
@@ -6528,6 +6534,10 @@
   }
 
   function onDoubleClick(e) {
+    if (e.timeStamp < suppressSyntheticMouseUntil) {
+      suppressSyntheticMouseUntil = 0;
+      return;
+    }
     if (duoMode) {
       if (performance.now() - duoEnteredAt < 750) return;
       exitDuoMode();
