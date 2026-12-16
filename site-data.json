@@ -1,10 +1,12 @@
 {
-  "updatedAt": "2026-12-16T15:41:17.477Z",
+  "updatedAt": "2026-12-16T15:41:25.823Z",
   "entries": [
     {
       "id": 1,
       "date": "TEST-DATE",
-      "description": "TEST-DESCRIPTION"
+      "description": "TEST-DESCRIPTION",
+      "image": "photos/memory-1.jpg",
+      "imageVersion": "1797435684912"
     },
     {
       "id": 2,
