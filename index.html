@@ -7,7 +7,7 @@
   <meta name="description" content="杨光正好，董你如初。一棵可以放入照片、写下心愿的 3D 圣诞树。" />
   <title>杨光正好 董你如初 · 3D 照片圣诞树</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-  <link rel="stylesheet" href="styles.css?v=20261216a" />
+  <link rel="stylesheet" href="styles.css?v=20261216b" />
 </head>
 <body>
   <main id="app">
@@ -83,7 +83,7 @@
     <div class="scene-hint" id="sceneHint">
       <span><i class="dot"></i>点击相框放入照片</span>
       <span class="hint-sep"></span>
-      <span>双击圣诞树 · 照片散开</span>
+      <span>双击圣诞树 · 展开回忆</span>
       <span class="hint-sep"></span>
       <span>点击树顶星星许愿</span>
       <button id="hintClose" type="button" aria-label="关闭提示">×</button>
@@ -247,7 +247,7 @@
         <span class="dock-icon">
           <svg viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1.4"/><rect x="13" y="4" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1.4"/><rect x="4" y="13" width="7" height="7" rx="1" stroke="currentColor" stroke-width="1.4"/><path d="M16.5 13v7M13 16.5h7" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>
         </span>
-        <span><strong>照片墙</strong><small>双击也可进入</small></span>
+        <span><strong>回忆列表</strong><small>双击也可进入</small></span>
       </button>
     </nav>
 
@@ -266,16 +266,51 @@
     </div>
 
     <section class="gallery-ui" id="galleryUI" aria-hidden="true">
+      <div class="bubble-field" id="bubbleField" aria-hidden="true"></div>
+      <div class="bubble-field bubble-field-front" id="bubbleFieldFront" aria-hidden="true"></div>
       <div class="gallery-heading">
-        <span>MEMORY&nbsp;&nbsp;COLLAGE</span>
-        <h2>把回忆，铺满这个冬天。</h2>
-        <p><span id="galleryCount">18 张回忆</span><span class="gallery-dot">·</span>单击照片放大观察<span class="gallery-dot">·</span>双击空白处收回圣诞树</p>
+        <span>MEMORY&nbsp;&nbsp;LIST</span>
+        <h2>把回忆，排成一首冬天的诗。</h2>
+        <p><span id="galleryCount">18 张回忆</span><span class="gallery-dot">·</span>单击图片放大<span class="gallery-dot">·</span>双击空白处收回圣诞树</p>
       </div>
+      <div class="memory-toolbar">
+        <span class="memory-toolbar-note">点击图片或文字即可编辑 · 修改会即时保存</span>
+        <button class="memory-sync-btn" id="memorySyncBtn" type="button">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+          <span>公网同步</span>
+        </button>
+        <span class="memory-sync-state" id="memorySyncState">仅保存在本机</span>
+      </div>
+      <div class="memory-list" id="memoryList" aria-label="照片故事列表"></div>
       <button class="restore-btn" id="restoreTreeBtn" type="button">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m12 3 2.2 5.8L20 11l-5.8 2.2L12 19l-2.2-5.8L4 11l5.8-2.2L12 3Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M7 17c-2 2-2 4-2 4s2 0 4-2M17 17c2 2 2 4 2 4s-2 0-4-2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
         <span>收回圣诞树</span>
       </button>
     </section>
+
+    <div class="sync-modal" id="syncModal" aria-hidden="true">
+      <div class="sync-card" role="dialog" aria-modal="true" aria-labelledby="syncTitle">
+        <button class="sync-close" id="syncClose" type="button" aria-label="关闭">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+        <span class="sync-kicker">PUBLISH TO THE WEB</span>
+        <h3 id="syncTitle">让所有人都看到你的修改</h3>
+        <p class="sync-lead">连接一次 GitHub 发布令牌后，日期、介绍和更换的图片会自动同步到这个公网页面；未连接时修改只保存在当前浏览器。</p>
+        <label class="sync-label" for="ownerTokenInput">GitHub Fine-grained Token</label>
+        <input class="sync-input" id="ownerTokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_..." />
+        <div class="sync-actions">
+          <button class="sync-primary" id="syncConnectBtn" type="button">验证并连接</button>
+          <button class="sync-secondary" id="syncClearBtn" type="button">清除令牌</button>
+        </div>
+        <p class="sync-message" id="syncMessage" role="status"></p>
+        <ol class="sync-steps">
+          <li>打开 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noreferrer">GitHub Fine-grained Token 创建页</a>。</li>
+          <li>Repository access 只选择 <strong>christmas-tree-3d</strong>。</li>
+          <li>Permissions → Contents 设为 <strong>Read and write</strong>；生成并复制令牌。</li>
+          <li>粘贴到上面并连接。令牌只保存在当前浏览器，不会写进网页源码。</li>
+        </ol>
+      </div>
+    </div>
 
     <div class="photo-viewer" id="photoViewer" aria-hidden="true" role="dialog" aria-modal="true" aria-label="照片查看器">
       <button class="viewer-close" id="viewerClose" type="button" aria-label="关闭照片">
@@ -359,8 +394,8 @@
     </div>
   </main>
 
-  <script src="vendor/three.min.js?v=20261216a"></script>
-  <script src="embedded-photos.js?v=20261216a"></script>
-  <script src="app.js?v=20261216a"></script>
+  <script src="vendor/three.min.js?v=20261216b"></script>
+  <script src="embedded-photos.js?v=20261216b"></script>
+  <script src="app.js?v=20261216b"></script>
 </body>
 </html>
