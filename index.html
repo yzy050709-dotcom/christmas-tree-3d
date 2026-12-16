@@ -7,7 +7,7 @@
   <meta name="description" content="杨光正好，董你如初。一棵可以放入照片、写下心愿的 3D 圣诞树。" />
   <title>杨光正好 董你如初 · 3D 照片圣诞树</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
-  <link rel="stylesheet" href="styles.css?v=20261216b" />
+  <link rel="stylesheet" href="styles.css?v=20261216d" />
 </head>
 <body>
   <main id="app">
@@ -86,6 +86,8 @@
       <span>双击圣诞树 · 展开回忆</span>
       <span class="hint-sep"></span>
       <span>点击树顶星星许愿</span>
+      <span class="hint-sep"></span>
+      <span>转到树后 · 双击礼物盒</span>
       <button id="hintClose" type="button" aria-label="关闭提示">×</button>
     </div>
 
@@ -288,6 +290,40 @@
       </button>
     </section>
 
+    <div class="gift-modal" id="giftModal" aria-hidden="true">
+      <div class="gift-card" role="dialog" aria-modal="true" aria-labelledby="giftHeading">
+        <button class="gift-close" id="giftClose" type="button" aria-label="关闭礼物">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </button>
+        <span class="gift-kicker" id="giftKicker">GIFT 01 · A LITTLE SURPRISE</span>
+        <h3 class="gift-heading" id="giftHeading">拆开一份冬日惊喜</h3>
+        <div class="gift-scroll">
+          <label class="gift-field">
+            <span>标题</span>
+            <input class="gift-input" id="giftTitleInput" type="text" maxlength="48" placeholder="给这份礼物起个名字" />
+          </label>
+          <label class="gift-field">
+            <span>想说的话</span>
+            <textarea class="gift-textarea" id="giftTextInput" rows="6" maxlength="1200" placeholder="写下想对 TA 说的话…"></textarea>
+          </label>
+          <div class="gift-images-head">
+            <span>礼物里的图片</span>
+            <button class="gift-add-btn" id="giftAddImageBtn" type="button">＋ 插入图片</button>
+            <input id="giftFileInput" type="file" accept="image/*" multiple hidden />
+          </div>
+          <div class="gift-images" id="giftImages"></div>
+          <p class="gift-edit-hint">文字和图片都可以自由编辑。连接公网同步后，在手机上改完，别人扫码也能看到同一份礼物。</p>
+        </div>
+        <div class="gift-footer">
+          <button class="gift-sync-btn" id="giftSyncBtn" type="button">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3v12M7 8l5-5 5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+            <span>公网同步</span>
+          </button>
+          <span class="gift-sync-state" id="giftSyncState">仅保存在本机</span>
+        </div>
+      </div>
+    </div>
+
     <div class="sync-modal" id="syncModal" aria-hidden="true">
       <div class="sync-card" role="dialog" aria-modal="true" aria-labelledby="syncTitle">
         <button class="sync-close" id="syncClose" type="button" aria-label="关闭">
@@ -295,7 +331,7 @@
         </button>
         <span class="sync-kicker">PUBLISH TO THE WEB</span>
         <h3 id="syncTitle">让所有人都看到你的修改</h3>
-        <p class="sync-lead">连接一次 GitHub 发布令牌后，日期、介绍和更换的图片会自动同步到这个公网页面；未连接时修改只保存在当前浏览器。</p>
+        <p class="sync-lead">连接一次 GitHub 发布令牌后，回忆日期、礼物内容与图片会自动同步到这个公网页面；未连接时修改只保存在当前浏览器。</p>
         <label class="sync-label" for="ownerTokenInput">GitHub Fine-grained Token</label>
         <input class="sync-input" id="ownerTokenInput" type="password" autocomplete="off" spellcheck="false" placeholder="github_pat_..." />
         <div class="sync-actions">
@@ -396,6 +432,6 @@
 
   <script src="vendor/three.min.js?v=20261216b"></script>
   <script src="embedded-photos.js?v=20261216b"></script>
-  <script src="app.js?v=20261216b"></script>
+  <script src="app.js?v=20261216d"></script>
 </body>
 </html>

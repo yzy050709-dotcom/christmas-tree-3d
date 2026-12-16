@@ -110,6 +110,16 @@
   const syncConnectBtn = $("#syncConnectBtn");
   const syncClearBtn = $("#syncClearBtn");
   const syncMessage = $("#syncMessage");
+  const giftModal = $("#giftModal");
+  const giftClose = $("#giftClose");
+  const giftKicker = $("#giftKicker");
+  const giftTitleInput = $("#giftTitleInput");
+  const giftTextInput = $("#giftTextInput");
+  const giftImages = $("#giftImages");
+  const giftAddImageBtn = $("#giftAddImageBtn");
+  const giftFileInput = $("#giftFileInput");
+  const giftSyncBtn = $("#giftSyncBtn");
+  const giftSyncState = $("#giftSyncState");
   const photoViewer = $("#photoViewer");
   const viewerStage = $("#viewerStage");
   const viewerImg = $("#viewerImg");
@@ -145,7 +155,21 @@
   const SITE_REPO = "christmas-tree-3d";
   const SITE_BRANCH = "main";
   const SITE_DATA_PATH = "site-data.json";
+  const GIFT_DATA_PATH = "gift-data.json";
+  const GIFT_STORAGE = "shiguang-xmas-gifts-v1";
   const SITE_RAW_BASE = "https://raw.githubusercontent.com/" + SITE_OWNER + "/" + SITE_REPO + "/" + SITE_BRANCH + "/";
+  const GIFT_DEFAULTS = {
+    1: {
+      title: "第一份礼物",
+      text: "愿这个冬天的所有惊喜，都能刚好落在你手里。",
+      images: []
+    },
+    2: {
+      title: "第二份礼物",
+      text: "还有一份小小的欢喜，想和你一起拆开。",
+      images: []
+    }
+  };
   const MEMORY_DEFAULTS = {
     1: { date: "2026 · 冬", description: "把圣诞树也画在指尖，冬天就有了形状。" },
     2: { date: "2026 · 冬", description: "睡着了也没关系，冬天会替你盖好被子。" },
@@ -278,6 +302,18 @@
   let memoryLocalUpdatedAt = 0;
   let memorySyncError = "";
   let memoryPollTimer = 0;
+
+  let giftGroup = null;
+  let giftEntries = [];
+  let activeGiftIndex = -1;
+  const giftHitMeshes = [];
+  let giftLocalSaveTimer = 0;
+  let giftLocalUpdatedAt = 0;
+  let remoteGiftUpdatedAt = 0;
+  let giftPublishTimer = 0;
+  let giftPublishing = false;
+  let giftPublishQueued = false;
+  let giftSyncError = "";
   let explodeParticles = null;
   let explodeFlash = null;
   let explodeVelocities = null;
@@ -775,6 +811,40 @@
     return markSRGB(t);
   }
 
+  function makeGiftTagTexture(number, opened) {
+    const c = document.createElement("canvas");
+    c.width = 320;
+    c.height = 116;
+    const ctx = c.getContext("2d");
+    ctx.clearRect(0, 0, 320, 116);
+    const x = 8;
+    const y = 8;
+    const w = 304;
+    const h = 100;
+    const r = 24;
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+    ctx.fillStyle = "rgba(5, 18, 15, 0.78)";
+    ctx.fill();
+    ctx.strokeStyle = "rgba(243, 201, 122, 0.46)";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "rgba(247, 223, 174, 0.96)";
+    ctx.font = '600 27px Georgia, "Times New Roman", serif';
+    ctx.fillText("GIFT " + String(number).padStart(2, "0"), 160, 40);
+    ctx.fillStyle = "rgba(221, 238, 229, 0.72)";
+    ctx.font = '600 21px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.fillText(opened ? "双击查看" : "双击拆开", 160, 76);
+    return markSRGB(new THREE.CanvasTexture(c));
+  }
+
   /* =======================================================================
      SCENE SETUP
      ======================================================================= */
@@ -909,7 +979,10 @@
           get duoHits() { return duoHitMeshes; },
           get duoCloseup() { return duoCloseupGroup; },
           get duoBackdrop() { return duoBackdrop; },
-          get galleryCards() { return galleryCards; }
+          get galleryCards() { return galleryCards; },
+          get gifts() { return giftGroup; },
+          get giftEntries() { return giftEntries; },
+          openGift
         };
       }
     } catch (err) {
@@ -1614,6 +1687,7 @@
     buildLightGarland();
     buildOrnaments();
     buildGifts();
+    buildInteractiveGifts();
     buildTreeDetails();
   }
 
@@ -1990,6 +2064,151 @@
       m.receiveShadow = true;
       scene.add(m);
     }
+  }
+
+  function buildInteractiveGifts() {
+    giftGroup = new THREE.Group();
+    giftGroup.name = "interactive-gifts";
+    scene.add(giftGroup);
+    const specs = [
+      { id: 1, p: [-1.18, -1.55], s: [1.16, 0.94, 1.08], c: 0x7d252a, ribbon: 0xe8bf71, ry: 0.18 },
+      { id: 2, p: [1.05, -1.45], s: [0.88, 0.72, 0.84], c: 0x1b4d40, ribbon: 0xead39b, ry: -0.28 }
+    ];
+
+    giftEntries = specs.map((spec, index) => {
+      const [w, h, d] = spec.s;
+      const group = new THREE.Group();
+      group.position.set(spec.p[0], 0, spec.p[1]);
+      group.rotation.y = spec.ry;
+      giftGroup.add(group);
+
+      const boxMat = new THREE.MeshStandardMaterial({
+        color: spec.c,
+        roughness: 0.46,
+        metalness: 0.1,
+        envMapIntensity: 1.1
+      });
+      const ribbonMat = new THREE.MeshStandardMaterial({
+        color: spec.ribbon,
+        metalness: 0.42,
+        roughness: 0.3,
+        envMapIntensity: 1.2
+      });
+
+      const base = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), boxMat);
+      base.position.y = h / 2;
+      base.castShadow = true;
+      base.receiveShadow = true;
+      base.userData.giftIndex = index;
+      group.add(base);
+      giftHitMeshes.push(base);
+
+      const rw = Math.max(0.1, w * 0.115);
+      const strip = (pw, ph, pd, x, y, z) => {
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, pd), ribbonMat);
+        mesh.position.set(x, y, z);
+        mesh.castShadow = true;
+        group.add(mesh);
+        return mesh;
+      };
+      strip(rw, h + 0.01, 0.018, 0, h / 2, d / 2 + 0.011);
+      strip(rw, h + 0.01, 0.018, 0, h / 2, -d / 2 - 0.011);
+      strip(0.018, h + 0.01, rw, w / 2 + 0.011, h / 2, 0);
+      strip(0.018, h + 0.01, rw, -w / 2 - 0.011, h / 2, 0);
+
+      const lid = new THREE.Group();
+      lid.position.set(0, h + 0.085, 0);
+      const lidBox = new THREE.Mesh(new THREE.BoxGeometry(w * 1.04, 0.17, d * 1.04), boxMat);
+      lidBox.castShadow = true;
+      lidBox.receiveShadow = true;
+      lidBox.userData.giftIndex = index;
+      lid.add(lidBox);
+      giftHitMeshes.push(lidBox);
+
+      const lidRibbonA = new THREE.Mesh(new THREE.BoxGeometry(rw * 1.04, 0.022, d * 1.05), ribbonMat);
+      lidRibbonA.position.y = 0.096;
+      lid.add(lidRibbonA);
+      const lidRibbonB = new THREE.Mesh(new THREE.BoxGeometry(w * 1.05, 0.022, rw * 1.04), ribbonMat);
+      lidRibbonB.position.y = 0.096;
+      lid.add(lidRibbonB);
+
+      const bow = new THREE.Group();
+      const lobeGeo = new THREE.TorusGeometry(0.11, 0.035, 6, 12);
+      const lobeA = new THREE.Mesh(lobeGeo, ribbonMat);
+      lobeA.scale.set(1.35, 0.72, 1);
+      lobeA.rotation.set(Math.PI / 2, 0, 0.45);
+      lobeA.position.set(-0.1, 0.1, 0);
+      bow.add(lobeA);
+      const lobeB = lobeA.clone();
+      lobeB.position.x = 0.1;
+      lobeB.rotation.z = -0.45;
+      bow.add(lobeB);
+      const knot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 8), ribbonMat);
+      knot.position.y = 0.1;
+      bow.add(knot);
+      bow.position.y = 0.14;
+      bow.scale.setScalar(Math.min(1, w / 1.12));
+      lid.add(bow);
+      group.add(lid);
+
+      const glowPlane = new THREE.Mesh(
+        new THREE.PlaneGeometry(w * 0.86, d * 0.86),
+        new THREE.MeshBasicMaterial({
+          map: makeGlowTexture(128),
+          color: 0xffc36a,
+          transparent: true,
+          opacity: 0,
+          depthWrite: false,
+          blending: THREE.AdditiveBlending,
+          side: THREE.DoubleSide,
+          toneMapped: false
+        })
+      );
+      glowPlane.rotation.x = -Math.PI / 2;
+      glowPlane.position.y = h + 0.03;
+      glowPlane.renderOrder = 2;
+      group.add(glowPlane);
+
+      const glowLight = new THREE.PointLight(0xffbf6b, 0, 5, 2);
+      glowLight.position.set(0, h + 0.35, 0);
+      group.add(glowLight);
+
+      const tag = new THREE.Sprite(
+        new THREE.SpriteMaterial({
+          map: makeGiftTagTexture(spec.id, false),
+          transparent: true,
+          opacity: 0.94,
+          depthWrite: false
+        })
+      );
+      tag.scale.set(0.92, 0.333, 1);
+      tag.position.set(0, h + 0.98, 0);
+      group.add(tag);
+
+      const meta = GIFT_DEFAULTS[spec.id] || { title: "礼物 " + (index + 1), text: "", images: [] };
+      return {
+        index,
+        id: spec.id,
+        title: meta.title,
+        text: meta.text,
+        images: [],
+        imagePath: null,
+        imageVersion: null,
+        group,
+        base,
+        lid,
+        lidBox,
+        tag,
+        glowLight,
+        glowPlane,
+        opened: false,
+        openProgress: 0,
+        size: [w, h, d]
+      };
+    });
+
+    loadLocalGiftContent();
+    updateGiftSyncUI();
   }
 
   function buildTreeDetails() {
@@ -2811,7 +3030,9 @@
     if (duoMode || state.exploded) return;
     dismissIntro();
     if (state.panel) closePanel();
+    closeGiftModal();
     closeViewer();
+    if (giftGroup) giftGroup.visible = false;
     duoMode = true;
     duoEnteredAt = performance.now();
     state.transitionLock = true;
@@ -2836,6 +3057,7 @@
   function exitDuoMode() {
     if (!duoMode) return;
     duoMode = false;
+    if (giftGroup && !state.exploded) giftGroup.visible = true;
     $("#app").classList.remove("is-duo");
     $("#duoOverlay").classList.remove("is-visible");
     $("#duoOverlay").setAttribute("aria-hidden", "true");
@@ -3407,9 +3629,11 @@
     buildBubbles();
     loadOwnerToken();
     loadLocalMemoryContent();
+    updateGiftSyncUI();
     renderMemoryList();
     updateMemorySyncUI();
     loadRemoteMemoryData({ silent: true });
+    loadRemoteGiftData({ silent: true });
     startMemoryPolling();
     const memoryCountEl = $("#galleryCount");
     if (memoryCountEl) memoryCountEl.textContent = galleryEntries.length + " 张回忆";
@@ -3853,8 +4077,13 @@
   function startMemoryPolling() {
     if (memoryPollTimer) clearInterval(memoryPollTimer);
     memoryPollTimer = setInterval(() => {
-      if (!state.exploded || memoryPublishing || syncModal.classList.contains("is-visible")) return;
       const active = document.activeElement;
+      const syncOpen = syncModal && syncModal.classList.contains("is-visible");
+      const giftOpen = giftModal && giftModal.classList.contains("is-visible");
+      if (!giftOpen && !giftPublishing && !syncOpen) {
+        loadRemoteGiftData({ silent: true, useApi: !!ownerToken });
+      }
+      if (!state.exploded || memoryPublishing || syncOpen) return;
       if (active && memoryList && memoryList.contains(active)) return;
       loadRemoteMemoryData({ silent: true, useApi: !!ownerToken });
     }, 18000);
@@ -4078,12 +4307,17 @@
       ownerToken = value;
       localStorage.setItem(OWNER_TOKEN_KEY, ownerToken);
       memorySyncError = "";
-      syncMessage.textContent = "连接成功。现在编辑日期、介绍或更换图片，会自动同步到公网。";
+      giftSyncError = "";
+      syncMessage.textContent = "连接成功。现在编辑回忆、礼物内容或图片，会自动同步到公网。";
       ownerTokenInput.value = "";
       updateMemorySyncUI();
+      updateGiftSyncUI();
       const hadLocal = memoryLocalUpdatedAt > remoteMemoryUpdatedAt;
       await loadRemoteMemoryData({ silent: true });
       if (hadLocal) scheduleMemoryPublish(100);
+      const hadLocalGift = giftLocalUpdatedAt > remoteGiftUpdatedAt;
+      await loadRemoteGiftData({ silent: true });
+      if (hadLocalGift) scheduleGiftPublish(100);
       return true;
     } catch (err) {
       ownerToken = "";
@@ -4091,6 +4325,7 @@
       syncMessage.textContent = memorySyncError;
       syncMessage.classList.add("is-error");
       updateMemorySyncUI();
+      updateGiftSyncUI();
       return false;
     }
   }
@@ -4098,6 +4333,7 @@
   function disconnectOwnerToken() {
     ownerToken = "";
     memorySyncError = "";
+    giftSyncError = "";
     try {
       localStorage.removeItem(OWNER_TOKEN_KEY);
     } catch (err) {
@@ -4107,6 +4343,7 @@
     syncMessage.classList.remove("is-error");
     syncMessage.textContent = "已清除本机令牌。现在的修改只保存在当前浏览器。";
     updateMemorySyncUI();
+    updateGiftSyncUI();
   }
 
   function openSyncModal() {
@@ -4117,7 +4354,7 @@
     syncMessage.classList.remove("is-error");
     syncMessage.textContent = ownerToken
       ? "已连接 GitHub 发布。输入新令牌可以替换当前连接。"
-      : "连接后，日期、介绍和更换的图片会自动同步给所有访问者。";
+      : "连接后，回忆列表、礼物内容和图片会自动同步给所有访问者。";
   }
 
   function closeSyncModal() {
@@ -4132,6 +4369,363 @@
     scheduleLocalMemorySave();
     updateMemorySyncUI(ownerToken ? "修改已保存，正在同步…" : "已保存在本机");
     if (ownerToken) scheduleMemoryPublish();
+  }
+
+  function giftImageSource(image) {
+    if (!image) return "";
+    if (image.localImageData) return image.localImageData;
+    if (image.path) return SITE_RAW_BASE + image.path + (image.version ? "?v=" + encodeURIComponent(image.version) : "");
+    return "";
+  }
+
+  function serializeGiftEntries(includeLocalImages) {
+    return giftEntries.map((entry) => {
+      const images = [];
+      (entry.images || []).forEach((image) => {
+        if (!image) return;
+        if (image.path) {
+          images.push({ path: image.path, version: image.version || null });
+        } else if (includeLocalImages && image.localImageData) {
+          images.push({ imageData: image.localImageData });
+        }
+      });
+      return {
+        id: entry.id,
+        title: entry.title || "",
+        text: entry.text || "",
+        images
+      };
+    });
+  }
+
+  function saveLocalGiftContent(timestamp) {
+    if (timestamp) giftLocalUpdatedAt = timestamp;
+    else if (!giftLocalUpdatedAt) giftLocalUpdatedAt = Date.now();
+    const payload = {
+      updatedAt: new Date(giftLocalUpdatedAt).toISOString(),
+      gifts: serializeGiftEntries(true)
+    };
+    try {
+      localStorage.setItem(GIFT_STORAGE, JSON.stringify(payload));
+    } catch (err) {
+      try {
+        payload.gifts = serializeGiftEntries(false);
+        localStorage.setItem(GIFT_STORAGE, JSON.stringify(payload));
+      } catch (err2) {
+        /* local storage is optional */
+      }
+    }
+  }
+
+  function scheduleLocalGiftSave() {
+    if (giftLocalSaveTimer) clearTimeout(giftLocalSaveTimer);
+    giftLocalSaveTimer = setTimeout(() => {
+      giftLocalSaveTimer = 0;
+      saveLocalGiftContent();
+    }, 180);
+  }
+
+  function loadLocalGiftContent() {
+    let data = null;
+    try {
+      data = JSON.parse(localStorage.getItem(GIFT_STORAGE) || "null");
+    } catch (err) {
+      data = null;
+    }
+    if (!data || !Array.isArray(data.gifts)) return;
+    giftLocalUpdatedAt = Date.parse(data.updatedAt) || 0;
+    applyGiftData(data, { remote: false });
+  }
+
+  function applyGiftData(data, opts) {
+    if (!data || !Array.isArray(data.gifts)) return;
+    const remote = !!(opts && opts.remote);
+    const byId = new Map();
+    data.gifts.forEach((item) => {
+      if (item && item.id !== undefined) byId.set(String(item.id), item);
+    });
+    giftEntries.forEach((entry) => {
+      const item = byId.get(String(entry.id));
+      if (!item) return;
+      if (typeof item.title === "string") entry.title = item.title;
+      if (typeof item.text === "string") entry.text = item.text;
+      if (Array.isArray(item.images)) {
+        entry.images = item.images.map((image) => {
+          if (!image || typeof image !== "object") return null;
+          if (remote) {
+            if (typeof image.path !== "string" || !image.path) return null;
+            return { path: image.path, version: image.version || null, localImageData: null };
+          }
+          return {
+            path: typeof image.path === "string" && image.path ? image.path : null,
+            version: image.version || null,
+            localImageData:
+              typeof image.imageData === "string" && image.imageData.startsWith("data:image/")
+                ? image.imageData
+                : null
+          };
+        }).filter(Boolean);
+      }
+    });
+    if (activeGiftIndex >= 0) syncGiftModal();
+  }
+
+  function renderGiftImages(entry) {
+    if (!giftImages || !entry) return;
+    giftImages.replaceChildren();
+    const images = entry.images || [];
+    if (!images.length) {
+      const empty = document.createElement("div");
+      empty.className = "gift-empty";
+      empty.textContent = "还没有图片，点击“插入图片”放进礼物里";
+      giftImages.appendChild(empty);
+      return;
+    }
+    images.forEach((image, index) => {
+      const item = document.createElement("div");
+      item.className = "gift-image-item";
+      item.dataset.imageIndex = String(index);
+      const img = document.createElement("img");
+      img.src = giftImageSource(image);
+      img.alt = (entry.title || "礼物") + " 图片 " + (index + 1);
+      img.loading = "lazy";
+      if (image.path && !image.localImageData) img.crossOrigin = "anonymous";
+      item.appendChild(img);
+      const remove = document.createElement("button");
+      remove.className = "gift-image-remove";
+      remove.type = "button";
+      remove.setAttribute("aria-label", "移除这张图片");
+      remove.textContent = "×";
+      item.appendChild(remove);
+      giftImages.appendChild(item);
+    });
+  }
+
+  function syncGiftModal() {
+    const entry = giftEntries[activeGiftIndex];
+    if (!entry) return;
+    if (giftTitleInput && document.activeElement !== giftTitleInput) giftTitleInput.value = entry.title || "";
+    if (giftTextInput && document.activeElement !== giftTextInput) giftTextInput.value = entry.text || "";
+    if (giftKicker) giftKicker.textContent = "GIFT " + String(entry.id).padStart(2, "0") + " · A LITTLE SURPRISE";
+    renderGiftImages(entry);
+    updateGiftSyncUI();
+  }
+
+  function updateGiftSyncUI(customState) {
+    if (!giftSyncState) return;
+    let text = "仅保存在本机";
+    let cls = "";
+    if (giftPublishing) {
+      text = "正在同步到公网…";
+      cls = "is-busy";
+    } else if (giftSyncError) {
+      text = "同步失败，请检查令牌";
+      cls = "is-busy";
+    } else if (ownerToken) {
+      text = customState || "已连接公网 · 自动同步";
+      cls = "is-synced";
+    } else if (customState) {
+      text = customState;
+    }
+    giftSyncState.textContent = text;
+    giftSyncState.classList.remove("is-synced", "is-busy");
+    if (cls) giftSyncState.classList.add(cls);
+    if (giftSyncBtn) giftSyncBtn.classList.toggle("is-connected", !!ownerToken);
+  }
+
+  async function fetchRemoteGiftData(useApi) {
+    if (useApi) {
+      try {
+        const res = await githubRequest(
+          "/repos/" + SITE_OWNER + "/" + SITE_REPO + "/contents/" + GIFT_DATA_PATH + "?ref=" + SITE_BRANCH
+        );
+        if (res.ok) {
+          const meta = await res.json();
+          if (meta && meta.content) {
+            const data = JSON.parse(decodeBase64Utf8(meta.content));
+            if (data && Array.isArray(data.gifts)) return data;
+          }
+        }
+      } catch (err) {
+        /* fall back to the public raw copy */
+      }
+    }
+    const res = await fetch(SITE_RAW_BASE + GIFT_DATA_PATH + "?t=" + Date.now(), { cache: "no-store" });
+    if (!res.ok) return null;
+    return res.json();
+  }
+
+  async function loadRemoteGiftData(opts) {
+    const options = opts || {};
+    const useApi = options.useApi !== undefined ? options.useApi : true;
+    try {
+      const data = await fetchRemoteGiftData(useApi);
+      if (!data || !Array.isArray(data.gifts)) return false;
+      const remoteTime = Date.parse(data.updatedAt) || 0;
+      if (remoteTime <= remoteGiftUpdatedAt) return false;
+      if (giftLocalUpdatedAt > remoteTime) return false;
+      remoteGiftUpdatedAt = remoteTime;
+      applyGiftData(data, { remote: true });
+      return true;
+    } catch (err) {
+      if (!options.silent) console.warn("gift data unavailable", err);
+      return false;
+    }
+  }
+
+  function scheduleGiftPublish(delay) {
+    if (!ownerToken) return;
+    if (giftPublishTimer) clearTimeout(giftPublishTimer);
+    giftPublishTimer = setTimeout(() => {
+      giftPublishTimer = 0;
+      publishGiftData();
+    }, delay === undefined ? 900 : delay);
+  }
+
+  async function ensureAllGiftImagesUploaded() {
+    if (!ownerToken) return;
+    let changed = false;
+    for (const entry of giftEntries) {
+      const images = entry.images || [];
+      for (let i = 0; i < images.length; i++) {
+        const image = images[i];
+        if (!image || image.path || !image.localImageData) continue;
+        const imageBase64 = image.localImageData.split(",", 2)[1];
+        if (!imageBase64) continue;
+        const path = "photos/gift-" + entry.id + "-" + Date.now() + "-" + i + ".jpg";
+        await putGitHubFile(path, imageBase64, "Update gift photo " + entry.id);
+        image.path = path;
+        image.version = String(Date.now() + i);
+        image.localImageData = null;
+        changed = true;
+      }
+    }
+    if (changed) {
+      saveLocalGiftContent(giftLocalUpdatedAt || Date.now());
+      if (activeGiftIndex >= 0) {
+        const entry = giftEntries[activeGiftIndex];
+        if (entry) renderGiftImages(entry);
+      }
+    }
+  }
+
+  async function publishGiftData() {
+    if (!ownerToken) return;
+    if (giftPublishing) {
+      giftPublishQueued = true;
+      return;
+    }
+    giftPublishing = true;
+    giftPublishQueued = false;
+    giftSyncError = "";
+    updateGiftSyncUI();
+    try {
+      await ensureAllGiftImagesUploaded();
+      const payload = {
+        updatedAt: new Date().toISOString(),
+        gifts: serializeGiftEntries(false)
+      };
+      await putGitHubFile(GIFT_DATA_PATH, base64Utf8(JSON.stringify(payload, null, 2)), "Update gift boxes");
+      remoteGiftUpdatedAt = Date.parse(payload.updatedAt);
+      updateGiftSyncUI("已同步到公网");
+    } catch (err) {
+      giftSyncError = err && err.message ? err.message : "同步失败";
+      updateGiftSyncUI();
+      showToast("礼物同步失败：" + giftSyncError, 3600);
+    } finally {
+      giftPublishing = false;
+      updateGiftSyncUI();
+      if (giftPublishQueued) {
+        giftPublishQueued = false;
+        scheduleGiftPublish(200);
+      }
+    }
+  }
+
+  function markGiftEdited() {
+    giftLocalUpdatedAt = Date.now();
+    giftSyncError = "";
+    scheduleLocalGiftSave();
+    updateGiftSyncUI(ownerToken ? "修改已保存，正在同步…" : "已保存在本机");
+    if (ownerToken) scheduleGiftPublish();
+  }
+
+  async function addGiftImages(entry, files) {
+    if (!entry || !files || !files.length) return;
+    const room = Math.max(0, 10 - (entry.images || []).length);
+    const accepted = Array.from(files).filter((file) => file && file.type && file.type.startsWith("image/")).slice(0, room);
+    if (!accepted.length) {
+      showToast(room ? "请选择图片文件" : "一份礼物最多放入 10 张图片", 2600);
+      return;
+    }
+    const dataUrls = [];
+    for (const file of accepted) {
+      try {
+        dataUrls.push(await processMemoryImageFile(file));
+      } catch (err) {
+        showToast(err && err.message ? err.message : "图片读取失败", 2600);
+      }
+    }
+    if (!dataUrls.length) return;
+    dataUrls.forEach((dataUrl) => {
+      entry.images.push({ path: null, version: null, localImageData: dataUrl });
+    });
+    renderGiftImages(entry);
+    markGiftEdited();
+    showToast(ownerToken ? "图片已放入礼物，正在同步…" : "图片已放进礼物 · 目前只保存在本机", 2400);
+  }
+
+  function setGiftTag(entry, opened) {
+    if (!entry || !entry.tag) return;
+    const previous = entry.tag.material.map;
+    entry.tag.material.map = makeGiftTagTexture(entry.id, opened);
+    entry.tag.material.needsUpdate = true;
+    if (previous) previous.dispose();
+  }
+
+  function openGift(index) {
+    const entry = giftEntries[index];
+    if (!entry) return;
+    if (entry.opened) {
+      openGiftModal(index);
+      return;
+    }
+    entry.opened = true;
+    entry.openProgress = 0.001;
+    setGiftTag(entry, true);
+    if (state.panel) closePanel();
+    dismissIntro();
+    const world = new THREE.Vector3();
+    entry.group.getWorldPosition(world);
+    world.y += entry.size[1] + 0.85;
+    spawnFirework(world.x, world.y, world.z, 0xffc04d, 0);
+    spawnFirework(world.x - 0.42, world.y + 0.16, world.z, 0xff7388, 120);
+    spawnFirework(world.x + 0.42, world.y + 0.12, world.z, 0x7fe7bf, 260);
+    showToast("礼物打开啦 · 礼花为你绽放", 2300);
+    setTimeout(() => {
+      if (entry.opened) openGiftModal(index);
+    }, 620);
+  }
+
+  function openGiftModal(index) {
+    const entry = giftEntries[index];
+    if (!entry) return;
+    activeGiftIndex = index;
+    if (state.panel) closePanel();
+    dismissIntro();
+    if (giftModal) {
+      giftModal.classList.add("is-visible");
+      giftModal.setAttribute("aria-hidden", "false");
+    }
+    syncGiftModal();
+  }
+
+  function closeGiftModal() {
+    if (!giftModal) return;
+    giftModal.classList.remove("is-visible");
+    giftModal.setAttribute("aria-hidden", "true");
+    activeGiftIndex = -1;
+    if (giftFileInput) giftFileInput.value = "";
   }
 
   function loadGalleryCardTexture(entry, dataUrl) {
@@ -4235,6 +4829,7 @@
     }
     dismissIntro();
     if (state.panel) closePanel();
+    closeGiftModal();
     closeViewer();
     state.transitionLock = true;
     setTimeout(() => { state.transitionLock = false; }, 850);
@@ -4248,6 +4843,7 @@
     setTimeout(() => {
       if (!state.exploded) return;
       treeGroup.visible = false;
+      if (giftGroup) giftGroup.visible = false;
       if (duoGroup) duoGroup.visible = false;
       if (duoDog) duoDog.visible = false;
       frames.forEach((frame) => { frame.root.visible = false; });
@@ -4269,6 +4865,7 @@
     galleryUI.classList.remove("is-visible");
     galleryUI.setAttribute("aria-hidden", "true");
     treeGroup.visible = true;
+    if (giftGroup) giftGroup.visible = true;
     if (duoGroup) duoGroup.visible = true;
     if (duoDog) duoDog.visible = true;
     treeGroup.scale.setScalar(0.84);
@@ -4830,6 +5427,24 @@
     }
   }
 
+  function updateGiftAnimations(dt) {
+    giftEntries.forEach((entry) => {
+      const target = entry.opened ? 1 : 0;
+      entry.openProgress = damp(entry.openProgress, target, 6, dt);
+      const p = entry.openProgress;
+      const ease = p * p * (3 - 2 * p);
+      entry.lid.position.y = entry.size[1] + 0.085 + ease * 0.62;
+      entry.lid.position.z = -ease * 0.42;
+      entry.lid.rotation.x = -ease * 0.82;
+      entry.lid.rotation.z = ease * 0.07;
+      entry.glowPlane.material.opacity = ease * 0.9;
+      entry.glowLight.intensity = ease * 2.4;
+      if (entry.opened) {
+        entry.tag.position.y = entry.size[1] + 0.98 + Math.sin(performance.now() * 0.0015 + entry.index) * 0.03;
+      }
+    });
+  }
+
   function triggerWish() {
     if (starWishCooldown > 0) return;
     if (state.panel) closePanel();
@@ -5290,6 +5905,55 @@
     }
     if (syncClearBtn) syncClearBtn.addEventListener("click", disconnectOwnerToken);
 
+    if (giftClose) giftClose.addEventListener("click", closeGiftModal);
+    if (giftModal) {
+      giftModal.addEventListener("click", (e) => {
+        if (e.target === giftModal) closeGiftModal();
+      });
+    }
+    if (giftTitleInput) {
+      giftTitleInput.addEventListener("input", () => {
+        const entry = giftEntries[activeGiftIndex];
+        if (!entry) return;
+        entry.title = giftTitleInput.value;
+        markGiftEdited();
+      });
+    }
+    if (giftTextInput) {
+      giftTextInput.addEventListener("input", () => {
+        const entry = giftEntries[activeGiftIndex];
+        if (!entry) return;
+        entry.text = giftTextInput.value;
+        markGiftEdited();
+      });
+    }
+    if (giftAddImageBtn && giftFileInput) {
+      giftAddImageBtn.addEventListener("click", () => giftFileInput.click());
+    }
+    if (giftFileInput) {
+      giftFileInput.addEventListener("change", async (e) => {
+        const entry = giftEntries[activeGiftIndex];
+        const files = Array.from(e.target.files || []);
+        e.target.value = "";
+        if (entry && files.length) await addGiftImages(entry, files);
+      });
+    }
+    if (giftImages) {
+      giftImages.addEventListener("click", (e) => {
+        const remove = e.target.closest(".gift-image-remove");
+        if (!remove) return;
+        const item = remove.closest(".gift-image-item");
+        const entry = giftEntries[activeGiftIndex];
+        const index = item ? Number(item.dataset.imageIndex) : -1;
+        if (!entry || index < 0 || !entry.images[index]) return;
+        entry.images.splice(index, 1);
+        renderGiftImages(entry);
+        markGiftEdited();
+        showToast("图片已从礼物里取出", 1800);
+      });
+    }
+    if (giftSyncBtn) giftSyncBtn.addEventListener("click", openSyncModal);
+
     $("#viewerClose").addEventListener("click", closeViewer);
     $("#viewerPrev").addEventListener("click", () => stepViewer(-1));
     $("#viewerNext").addEventListener("click", () => stepViewer(1));
@@ -5489,6 +6153,7 @@
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         if (syncModal && syncModal.classList.contains("is-visible")) closeSyncModal();
+        else if (giftModal && giftModal.classList.contains("is-visible")) closeGiftModal();
         else if (photoViewer.classList.contains("is-open")) closeViewer();
         else if (duoMode) exitDuoMode();
         else if (state.panel) closePanel();
@@ -5562,6 +6227,37 @@
     const rect = renderer.domElement.getBoundingClientRect();
     pointerNdc.x = ((x - rect.left) / rect.width) * 2 - 1;
     pointerNdc.y = -((y - rect.top) / rect.height) * 2 + 1;
+  }
+
+  function giftAtScreen(x, y) {
+    if (!giftGroup || !giftGroup.visible || state.exploded || duoMode) return -1;
+    setPointerNdc(x, y);
+    raycaster.setFromCamera(pointerNdc, camera);
+    const hits = raycaster.intersectObjects(giftHitMeshes, false);
+    const hit = hits.find((item) => item.object && item.object.userData.giftIndex !== undefined);
+    if (!hit) return -1;
+    if (treeGroup && treeGroup.visible) {
+      const treeHits = raycaster.intersectObject(treeGroup, true);
+      if (treeHits.length && treeHits[0].distance < hit.distance - 0.04) return -1;
+    }
+    return hit.object.userData.giftIndex;
+  }
+
+  function showGiftTip(index, x, y) {
+    if (index < 0) {
+      hideFrameTip();
+      return;
+    }
+    const entry = giftEntries[index];
+    if (!entry) return;
+    state.hoverFrame = -1;
+    frameTip.textContent =
+      (entry.opened ? "双击 · 查看或编辑礼物 " : "双击 · 拆开礼物 ") +
+      String(entry.id).padStart(2, "0");
+    frameTip.style.left = x + "px";
+    frameTip.style.top = y + "px";
+    frameTip.classList.add("is-visible");
+    frameTip.setAttribute("aria-hidden", "false");
   }
 
   function frameAtScreen(x, y) {
@@ -5644,6 +6340,11 @@
     hideFrameTip();
 
     if (e.pointerType === "touch" && activePointers.size === 1 && registerTouchTap(e.clientX, e.clientY)) {
+      const giftIdx = giftAtScreen(e.clientX, e.clientY);
+      if (giftIdx >= 0) {
+        openGift(giftIdx);
+        return;
+      }
       if (duoAtScreen(e.clientX, e.clientY)) {
         enterDuoMode();
         return;
@@ -5727,6 +6428,12 @@
       return;
     }
     if (e.pointerType === "mouse") {
+      const giftIdx = giftAtScreen(e.clientX, e.clientY);
+      if (giftIdx >= 0) {
+        showGiftTip(giftIdx, e.clientX, e.clientY);
+        renderer.domElement.style.cursor = "pointer";
+        return;
+      }
       const idx = frameAtScreen(e.clientX, e.clientY);
       if (idx >= 0) {
         showFrameTip(idx, e.clientX, e.clientY);
@@ -5775,6 +6482,7 @@
       state.autoRotateWait = 3.6;
       return;
     }
+    if (giftAtScreen(e.clientX, e.clientY) >= 0) return;
     if (duoAtScreen(e.clientX, e.clientY)) {
       if (e.pointerType === "touch") enterDuoMode();
       return;
@@ -5828,6 +6536,11 @@
     }
     if (duoAtScreen(e.clientX, e.clientY)) {
       enterDuoMode();
+      return;
+    }
+    const giftIdx = giftAtScreen(e.clientX, e.clientY);
+    if (giftIdx >= 0) {
+      openGift(giftIdx);
       return;
     }
     const idx = frameAtScreen(e.clientX, e.clientY);
@@ -6068,6 +6781,7 @@
     updateGalleryAnimation(animDt);
     updateDuoMode(animDt);
     updateExplosion(animDt);
+    updateGiftAnimations(animDt);
     updateFireworks(dt);
     renderer.render(scene, camera);
   }
