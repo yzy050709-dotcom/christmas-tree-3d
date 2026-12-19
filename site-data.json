@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-19T20:37:36.934Z",
+  "updatedAt": "2026-12-19T20:38:22.455Z",
   "entries": [
     {
       "id": 1,
@@ -88,8 +88,10 @@
     },
     {
       "id": 20,
-      "date": "2026 · 冬",
-      "description": "被喜欢的东西包围，就是小小的圆满。"
+      "date": "2026",
+      "description": "被喜欢的东西包围，就是小小的圆满。",
+      "image": "photos/memory-20.jpg",
+      "imageVersion": "1797712701040"
     }
   ]
 }
